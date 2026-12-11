@@ -121,3 +121,18 @@ dialog.modal::backdrop { background: rgba(0,0,0,.5); }
 .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 [hidden] { display: none !important; }
+
+/* الحصص والتقارير والباقات والشيتات */
+.week-ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+.day-block { margin-bottom: 14px; } .day-block h3 { margin: 12px 0 6px; font-size: 16px; } .day-block h3.today { color: var(--green-d); }
+.att { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+.stats-row { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0; }
+.pkg-block { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 6px; }
+.pay-line { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+.tab { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; font: inherit; color: var(--ink); white-space: nowrap; }
+.tab.active { background: var(--green-l); color: var(--green-d); font-weight: 700; border-color: var(--green-d); }
+pre.code { background: var(--line); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+ul.plain { list-style: none; padding: 0; margin: 0; } li.attn { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+textarea[readonly] { width: 100%; }

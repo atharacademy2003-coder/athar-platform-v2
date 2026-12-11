@@ -5,7 +5,7 @@ import { toast, openModal, field, badge, withBusy } from '../ui.js';
 export const PAGES = {
   students: 'الطلاب', teachers: 'المعلمون', parents: 'أولياء الأمور', sessions: 'الحصص', daily: 'التقرير اليومي',
   packages: 'الباقات', finance: 'المالية', finance2: 'حسابات الطلاب', sheet: 'مزامنة الشيتات',
-  'academy-data': 'بيانات الأكاديمية', notifications: 'الإشعارات',
+  'academy-data': 'بيانات الأكاديمية', notifications: 'الإشعارات', assistant: 'المساعد (قراءة فقط)',
 };
 const ROLES = { admin: ['مدير', 'ok'], teacher: ['معلم', ''], supervisor: ['مشرف', 'gold'], pending: ['في انتظار التفعيل', 'warn'] };
 const ORDER = { pending: 0, teacher: 1, supervisor: 2, admin: 3 };

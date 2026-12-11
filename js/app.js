@@ -8,6 +8,11 @@ import { renderStudents } from './views/students.js';
 import { renderTeachers } from './views/teachers.js';
 import { renderParents } from './views/parents.js';
 import { renderAccounts } from './views/accounts.js';
+import { renderSessions } from './views/sessions.js';
+import { renderPackages, MONEY_PAGES } from './views/packages.js';
+import { renderPayroll } from './views/payroll.js';
+import { renderSheets } from './views/sheets.js';
+import { renderAssistant } from './views/assistant.js';
 
 const root = document.getElementById('app');
 const ROLE_LABEL = { admin: 'مدير', supervisor: 'مشرف', teacher: 'معلم', pending: 'في انتظار التفعيل' };
@@ -16,6 +21,11 @@ const ROLE_LABEL = { admin: 'مدير', supervisor: 'مشرف', teacher: 'معل
 const ROUTES = [
   { path: '#/', label: 'الرئيسية', view: renderHome, access: me => !!me.role },
   { path: '#/students', label: 'الطلاب', view: renderStudents, access: me => can(me, 'students') },
+  { path: '#/sessions', label: 'الحصص', view: renderSessions, access: me => me.role === 'teacher' ? me.status === 'active' : (can(me, 'sessions') || can(me, 'daily')) },
+  { path: '#/packages', label: 'الباقات', view: renderPackages, access: me => MONEY_PAGES.some(p => can(me, p)) },
+  { path: '#/payroll', label: 'أجور المعلمين', view: renderPayroll, access: me => can(me, 'teachers') },
+  { path: '#/sheets', label: 'الشيتات', view: renderSheets, access: me => can(me, 'sheet') || can(me, 'academy-data') },
+  { path: '#/assistant', label: 'المساعد', view: renderAssistant, access: me => can(me, 'assistant') },
   { path: '#/teachers', label: 'المعلمون', view: renderTeachers, access: me => can(me, 'teachers') },
   { path: '#/parents', label: 'أولياء الأمور', view: renderParents, access: me => can(me, 'parents') },
   { path: '#/accounts', label: 'الحسابات', view: renderAccounts, access: me => me.role === 'admin' && me.status === 'active' },
