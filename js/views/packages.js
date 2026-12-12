@@ -5,7 +5,15 @@ import { buildStatementText, normalizePhone, waLink } from '../report-logic.js';
 
 export const MONEY_PAGES = ['packages', 'finance', 'finance2', 'sheet'];
 const KINDS = { payment: 'دفعة', discount: 'خصم', scholarship: 'منحة' };
-const PAY_STATE = { 'مدفوع': 'ok', 'دفع جزئي': 'gold', 'غير مدفوع': 'warn', 'بدون سعر': 'muted', 'دفع': '' };
+// حالة الدفع من الفلوس المسجلة فعلًا (مش من السعر)، وحالة الاكتمال من الحصص
+const payOf = r => { const paid = Number(r.paid_total || 0); const price = r.price == null ? null : Number(r.price);
+  if (paid <= 0) return { label: 'غير مدفوعة', tone: 'warn' };
+  if (price != null && price > 0 && paid < price) return { label: 'مدفوعة جزئيًا', tone: 'gold' };
+  return { label: 'مدفوعة', tone: 'ok' }; };
+const doneOf = r => { const u = Number(r.used_sessions || 0), t = Number(r.total_sessions || 0);
+  if (t > 0 && u >= t) return { label: 'مكتملة', tone: 'muted' };
+  return r.active ? { label: 'جارية', tone: 'ok' } : { label: 'منتهية', tone: 'muted' }; };
+const PAY_STATES = ['مدفوعة', 'مدفوعة جزئيًا', 'غير مدفوعة'];
 const REASON = { attended: 'حضور', absent_unexcused: 'غياب بدون عذر', manual: 'يدوي' };
 const norm = s => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىئ]/g, 'ي').replace(/\s+/g, ' ').trim();
 const opt = (value, label, selected) => h('option', { value, selected }, label);
@@ -42,7 +50,7 @@ export async function renderPackages(el, { me }) {
     const scope = h('select', { id: 'pkg-scope', 'aria-label': 'النطاق', onchange: e => { state.scope = e.target.value; drawRows(); } },
       opt('active', 'الباقات الحالية', state.scope === 'active'), opt('all', 'كل الباقات', state.scope === 'all'));
     const pay = h('select', { id: 'pkg-pay', 'aria-label': 'حالة الدفع', onchange: e => { state.pay = e.target.value; drawRows(); } },
-      opt('', 'كل حالات الدفع', !state.pay), ...Object.keys(PAY_STATE).map(k => opt(k, k, state.pay === k)));
+      opt('', 'كل حالات الدفع', !state.pay), ...PAY_STATES.map(k => opt(k, k, state.pay === k)));
     const month = h('select', { id: 'pkg-month', 'aria-label': 'الشهر', onchange: e => { state.month = e.target.value; try { localStorage.setItem('athar.pkgMonth', state.month); } catch (_) {} drawRows(); } },
       opt(_curM, 'الشهر الحالي (' + mLabel(_curM) + ')', state.month === _curM), opt(_prevM, 'الشهر السابق (' + mLabel(_prevM) + ')', state.month === _prevM), opt('all', 'كل الشهور', state.month === 'all'));
     const sort = h('select', { id: 'pkg-sort', 'aria-label': 'الترتيب', onchange: e => { state.sort = e.target.value; try { localStorage.setItem('athar.pkgSort', state.sort); } catch (_) {} drawRows(); } },
@@ -63,7 +71,7 @@ export async function renderPackages(el, { me }) {
       h('td', { 'data-label': 'السعر' }, r.price == null ? '—' : fmtEGP(r.price)),
       h('td', { 'data-label': 'المدفوع' }, fmtEGP(r.paid_total)),
       h('td', { 'data-label': 'المتبقي عليه', class: 'due' }, r.due == null ? '—' : fmtEGP(r.due)),
-      h('td', { 'data-label': 'الدفع' }, badge(r.pay_state, PAY_STATE[r.pay_state] || '')),
+      h('td', { 'data-label': 'الدفع' }, badge(payOf(r).label, payOf(r).tone), ' ', badge(doneOf(r).label, doneOf(r).tone)),
       h('td', { class: 'actions' },
         h('button', { class: 'btn small', 'data-act': 'statement', onclick: () => openStatement(r.student_id) }, 'كشف الحساب'),
         canWrite ? h('button', { class: 'btn small', 'data-act': 'pay', onclick: () => openPayment(r) }, 'دفعة') : null,
@@ -80,14 +88,14 @@ export async function renderPackages(el, { me }) {
     const order = [...groups.keys()].map(k => ({ k, name: teacherNameOf(k) || 'بدون معلم' }))
       .sort((a, b) => (a.k ? 0 : 1) - (b.k ? 0 : 1) || a.name.localeCompare(b.name, 'ar'));
     return order.map(g => ({ name: g.name, rows: groups.get(g.k).slice().sort((a, b) =>
-      ((a.pay_state === 'مدفوع' || (a.due != null && Number(a.due) <= 0)) ? 1 : 0) - ((b.pay_state === 'مدفوع' || (b.due != null && Number(b.due) <= 0)) ? 1 : 0)
+      (payOf(a).label === 'مدفوعة' ? 1 : 0) - (payOf(b).label === 'مدفوعة' ? 1 : 0)
       || String(a.full_name).localeCompare(String(b.full_name), 'ar') || String(a.month).localeCompare(String(b.month))) }));
   }
 
   function drawRows() {
     const q = norm(state.q);
-    const paidOf = r => (r.pay_state === 'مدفوع' || (r.due != null && Number(r.due) <= 0)) ? 1 : 0;
-    const base = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || r.pay_state === state.pay) && (!q || norm(r.full_name).includes(q)));
+    const paidOf = r => payOf(r).label === 'مدفوعة' ? 0 : 1;
+    const base = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || payOf(r).label === state.pay) && (!q || norm(r.full_name).includes(q)));
     // كل الشهور = كل الباقات من غير أي حد تاريخي، ومعاها عدد كل شهر
     const mc = {}; base.forEach(r => { const k = String(r.month || ''); if (k) mc[k] = (mc[k] || 0) + 1; });
     const monthCounts = Object.keys(mc).sort().map(k => mLabel(k) + ': ' + mc[k]).join(' · ') + ' · الإجمالي ' + base.length;
@@ -229,7 +237,7 @@ export async function renderPackages(el, { me }) {
         h('div', { class: 'stats-row' }, h('div', null, 'الإجمالي ', h('strong', null, fmtEGP(sumRow.price))), h('div', null, 'المدفوع ', h('strong', null, fmtEGP(sumRow.paid))), h('div', null, 'المتبقي عليه ', h('strong', { id: 'st-due' }, fmtEGP(sumRow.due)))),
         waBtn,
         ...mine.map(r => h('section', { class: 'pkg-block', 'data-package': r.package_id },
-          h('h3', null, `باقة ${r.month}`, r.active ? badge('حالية', 'ok') : badge('منتهية', 'muted'), badge(r.pay_state, PAY_STATE[r.pay_state] || '')),
+          h('h3', null, `باقة ${r.month}`, r.active ? badge('حالية', 'ok') : badge('منتهية', 'muted'), badge(payOf(r).label, payOf(r).tone), ' ', badge(doneOf(r).label, doneOf(r).tone)),
           h('div', { class: 'muted' }, `${r.total_sessions} حصة · استُهلك ${r.used_sessions} · المتبقي ${r.remaining_sessions}`),
           h('h4', null, 'المدفوعات'),
           ...((pays || []).filter(p => p.package_id === r.package_id).map(p => h('div', { class: 'pay-line', 'data-pay': p.id },
