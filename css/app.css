@@ -136,3 +136,11 @@ pre.code { background: var(--line); padding: 10px; border-radius: 8px; overflow-
 ul.plain { list-style: none; padding: 0; margin: 0; } li.attn { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 textarea[readonly] { width: 100%; }
+
+/* رؤوس المجموعات في الجداول (تجميع حسب المعلم) */
+tr.group-row td { background: var(--green-l); color: var(--green-d); font-weight: 700; font-size: 15px; padding: 10px 12px; border-top: 2px solid var(--green-d); }
+@media (max-width: 640px) {
+  table.cards tr.group-row { border: 0; background: var(--green-l); margin: 16px 0 8px; padding: 10px 12px; }
+  table.cards tr.group-row td { display: block; text-align: start; color: var(--green-d); font-weight: 700; padding: 2px 0; }
+  table.cards tr.group-row td::before { content: none; }
+}
