@@ -49,7 +49,8 @@ export async function renderPackages(el, { me }) {
       opt('normal', 'الترتيب العادي', state.sort !== 'teacher'), opt('teacher', 'حسب المعلم (أبجدي)', state.sort === 'teacher'));
     box.replaceChildren(
       h('div', { class: 'toolbar simple' }, search, scope, pay, month, sort, canWrite ? h('button', { class: 'btn primary', id: 'new-package', onclick: openNewPackage }, '+ باقة جديدة') : null),
-      h('div', { class: 'muted small', id: 'pkg-count', 'aria-live': 'polite' }), h('div', { id: 'pkg-table' }));
+      h('div', { class: 'muted small', id: 'pkg-count', 'aria-live': 'polite' }),
+      h('div', { class: 'flex mb', id: 'pkg-totals', style: 'gap:10px;flex-wrap:wrap' }), h('div', { id: 'pkg-table' }));
     drawRows();
   }
 
@@ -94,6 +95,14 @@ export async function renderPackages(el, { me }) {
       .slice().sort((a, b) => paidOf(a) - paidOf(b) || String(a.full_name).localeCompare(String(b.full_name), 'ar'));
     const dueSum = list.reduce((a, r) => a + (r.due > 0 ? Number(r.due) : 0), 0);
     document.getElementById('pkg-count').textContent = `${list.length} باقة · إجمالي المتبقي على الطلاب ${fmtEGP(dueSum)} · ${monthCounts}`;
+    // رقمين جانب بعض: المعروض بعد الفلاتر، والإجمالي الكلي لنفس نطاق الشهر (محسوبين مرة واحدة على مجموعة كاملة)
+    const _tot = (arr) => arr.reduce((a, r) => ({ n: a.n + 1, paidN: a.paidN + (paidOf(r) ? 1 : 0),
+      paid: a.paid + Number(r.paid_total || 0), due: a.due + Math.max(0, Number(r.due || 0)) }), { n: 0, paidN: 0, paid: 0, due: 0 });
+    const _card = (label, t, tone) => `<div class="panel" style="padding:10px 14px;border-right:5px solid ${tone}"><b>${label}</b><div class="muted">${t.n} باقة · ${t.paidN} مدفوعة</div><div>المدفوع <b style="color:var(--green)">${fmtEGP(t.paid)}</b> · المتبقي <b style="color:#c0392b">${fmtEGP(t.due)}</b></div></div>`;
+    const scopeRows = rows.filter(r => state.month === 'all' || String(r.month) === state.month);
+    const totBox = document.getElementById('pkg-totals');
+    if (totBox) totBox.innerHTML = _card('إجمالي المعروض (بعد الفلاتر)', _tot(list), '#1e7e4b')
+      + _card('الإجمالي الكلي — ' + (state.month === 'all' ? 'كل الشهور' : mLabel(state.month)), _tot(scopeRows), '#c9a227');
     const out = document.getElementById('pkg-table');
     if (!list.length) { out.replaceChildren(h('p', { class: 'muted' }, 'مفيش باقات مطابقة.')); return; }
     const body = [];
