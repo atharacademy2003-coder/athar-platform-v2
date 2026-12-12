@@ -44,6 +44,7 @@ export function can(me, page) {
 export function friendlyError(e) {
   const msg = String(e?.message || e || '');
   const code = e?.code;
+  if (/Email not confirmed/i.test(msg) || code === 'email_not_confirmed') return 'لازم تأكد إيميلك الأول';
   if (/Invalid login credentials/i.test(msg)) return 'الإيميل أو كلمة المرور غلط';
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'مفيش اتصال بالإنترنت، جرّب تاني';
   if (/JWT expired|refresh_token/i.test(msg)) return 'الجلسة انتهت، سجّل دخول تاني';
