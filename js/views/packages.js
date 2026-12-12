@@ -14,17 +14,18 @@ const opt = (value, label, selected) => h('option', { value, selected }, label);
 export async function renderPackages(el, { me }) {
   const canWrite = MONEY_PAGES.some(p => can(me, p));
   const state = { q: '', scope: 'active', pay: '' };
-  let rows = [], students = [], parents = [];
+  let rows = [], students = [], parents = [], teachers = [];
   const box = h('div', { id: 'packages-box' });
   el.replaceChildren(h('h1', null, 'الباقات والمدفوعات'), box);
 
   async function load() {
     box.replaceChildren(h('p', { class: 'muted' }, 'جاري التحميل…'));
     try {
-      [rows, students, parents] = await Promise.all([
+      [rows, students, parents, teachers] = await Promise.all([
         fetchAll(() => sb.from('student_statement').select('*').order('full_name').order('month').order('package_id')),
-        fetchAll(() => sb.from('students').select('id,full_name,status,is_trial,parent_id,pay_mode').order('full_name').order('id')),
+        fetchAll(() => sb.from('students').select('id,full_name,status,is_trial,parent_id,pay_mode,teacher_id').order('full_name').order('id')),
         fetchAll(() => sb.from('parents').select('id,full_name,phone,whatsapp,country').order('id')),
+        fetchAll(() => sb.from('teachers').select('id,full_name,status').order('full_name').order('id')),
       ]);
     } catch (e) { box.replaceChildren(h('p', { class: 'form-error' }, friendlyError(e))); return; }
     draw();
@@ -42,6 +43,35 @@ export async function renderPackages(el, { me }) {
     drawRows();
   }
 
+  // صف واحد من جدول الباقات
+  function rowFor(r) {
+    return h('tr', { 'data-id': r.package_id, 'data-student': r.student_id },
+      h('td', { 'data-label': 'الطالب' }, h('strong', { dir: 'auto' }, r.full_name), r.active ? null : badge('منتهية', 'muted')),
+      h('td', { 'data-label': 'الشهر' }, r.month),
+      h('td', { 'data-label': 'الحصص' }, `${r.used_sessions}/${r.total_sessions}`, h('span', { class: 'muted small' }, ` (باقي ${r.remaining_sessions})`)),
+      h('td', { 'data-label': 'السعر' }, r.price == null ? '—' : fmtEGP(r.price)),
+      h('td', { 'data-label': 'المدفوع' }, fmtEGP(r.paid_total)),
+      h('td', { 'data-label': 'المتبقي عليه', class: 'due' }, r.due == null ? '—' : fmtEGP(r.due)),
+      h('td', { 'data-label': 'الدفع' }, badge(r.pay_state, PAY_STATE[r.pay_state] || '')),
+      h('td', { class: 'actions' },
+        h('button', { class: 'btn small', 'data-act': 'statement', onclick: () => openStatement(r.student_id) }, 'كشف الحساب'),
+        canWrite ? h('button', { class: 'btn small', 'data-act': 'pay', onclick: () => openPayment(r) }, 'دفعة') : null,
+        canWrite ? h('button', { class: 'btn small', 'data-act': 'sessions', onclick: () => openSessions(r) }, 'تعديل الحصص') : null));
+  }
+
+  const teacherIdOf = id => (students.find(s => s.id === id) || {}).teacher_id || '';
+  const teacherNameOf = id => ((teachers.find(t => t.id === id) || {}).full_name || '');
+
+  // تجميع حسب المعلم: مجموعات المعلمين أبجديًا، والطلاب أبجديًا جوه كل مجموعة.
+  function groupByTeacher(list) {
+    const groups = new Map();
+    list.forEach(r => { const k = teacherIdOf(r.student_id); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    const order = [...groups.keys()].map(k => ({ k, name: teacherNameOf(k) || 'بدون معلم' }))
+      .sort((a, b) => (a.k ? 0 : 1) - (b.k ? 0 : 1) || a.name.localeCompare(b.name, 'ar'));
+    return order.map(g => ({ name: g.name, rows: groups.get(g.k).slice().sort((a, b) =>
+      String(a.full_name).localeCompare(String(b.full_name), 'ar') || String(a.month).localeCompare(String(b.month))) }));
+  }
+
   function drawRows() {
     const q = norm(state.q);
     const list = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || r.pay_state === state.pay) && (!q || norm(r.full_name).includes(q)));
@@ -49,20 +79,14 @@ export async function renderPackages(el, { me }) {
     document.getElementById('pkg-count').textContent = `${list.length} باقة · إجمالي المتبقي على الطلاب ${fmtEGP(dueSum)}`;
     const out = document.getElementById('pkg-table');
     if (!list.length) { out.replaceChildren(h('p', { class: 'muted' }, 'مفيش باقات مطابقة.')); return; }
+    const body = [];
+    groupByTeacher(list).forEach(g => {
+      body.push(h('tr', { class: 'group-row' }, h('td', { colspan: 8 }, `${g.name} · ${g.rows.length} باقة`)));
+      g.rows.forEach(r => body.push(rowFor(r)));
+    });
     out.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'cards', id: 'packages-table' },
       h('thead', null, h('tr', null, ['الطالب', 'الشهر', 'الحصص', 'السعر', 'المدفوع', 'المتبقي عليه', 'الدفع', ''].map(t => h('th', null, t)))),
-      h('tbody', null, list.map(r => h('tr', { 'data-id': r.package_id, 'data-student': r.student_id },
-        h('td', { 'data-label': 'الطالب' }, h('strong', { dir: 'auto' }, r.full_name), r.active ? null : badge('منتهية', 'muted')),
-        h('td', { 'data-label': 'الشهر' }, r.month),
-        h('td', { 'data-label': 'الحصص' }, `${r.used_sessions}/${r.total_sessions}`, h('span', { class: 'muted small' }, ` (باقي ${r.remaining_sessions})`)),
-        h('td', { 'data-label': 'السعر' }, r.price == null ? '—' : fmtEGP(r.price)),
-        h('td', { 'data-label': 'المدفوع' }, fmtEGP(r.paid_total)),
-        h('td', { 'data-label': 'المتبقي عليه', class: 'due' }, r.due == null ? '—' : fmtEGP(r.due)),
-        h('td', { 'data-label': 'الدفع' }, badge(r.pay_state, PAY_STATE[r.pay_state] || '')),
-        h('td', { class: 'actions' },
-          h('button', { class: 'btn small', 'data-act': 'statement', onclick: () => openStatement(r.student_id) }, 'كشف الحساب'),
-          canWrite ? h('button', { class: 'btn small', 'data-act': 'pay', onclick: () => openPayment(r) }, 'دفعة') : null,
-          canWrite ? h('button', { class: 'btn small', 'data-act': 'sessions', onclick: () => openSessions(r) }, 'تعديل الحصص') : null)))))));
+      h('tbody', null, body))));
   }
 
   // ------------------------------------------------------------- باقة جديدة ---
