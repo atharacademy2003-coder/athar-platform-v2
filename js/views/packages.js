@@ -1,5 +1,5 @@
 import { sb, fetchAll, friendlyError, can } from '../api.js';
-import { h, fmtEGP, parseEGP, cairoToday } from '../util.js';
+import { h, fmtEGP, parseEGP, cairoToday, cairoMonth } from '../util.js';
 import { toast, openModal, field, badge, withBusy } from '../ui.js';
 import { buildStatementText, normalizePhone, waLink } from '../report-logic.js';
 
@@ -9,13 +9,16 @@ const PAY_STATE = { 'مدفوع': 'ok', 'دفع جزئي': 'gold', 'غير مد�
 const REASON = { attended: 'حضور', absent_unexcused: 'غياب بدون عذر', manual: 'يدوي' };
 const norm = s => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىئ]/g, 'ي').replace(/\s+/g, ' ').trim();
 const opt = (value, label, selected) => h('option', { value, selected }, label);
+// الشهر السابق بحساب نصي بحت + اسم الشهر بالعربي
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const prevMonth = mk => { let y = +mk.slice(0, 4), m = +mk.slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + '-' + String(m).padStart(2, '0'); };
+const mLabel = mk => AR_MONTHS[+mk.slice(5, 7) - 1] + ' ' + mk.slice(0, 4);
 
 // الباقات والمدفوعات وكشف الحساب. كل الفلوس بالقروش. الدفعات ما بتتعدلش: التصحيح بقيد عكسي.
 export async function renderPackages(el, { me }) {
   const canWrite = MONEY_PAGES.some(p => can(me, p));
-  const _curM = cairoToday().slice(0, 7);
-  const _pm = new Date(_curM + '-01T00:00:00'); _pm.setMonth(_pm.getMonth() - 1);
-  const _prevM = _pm.toISOString().slice(0, 7);
+  const _curM = cairoMonth();
+  const _prevM = prevMonth(_curM);
   const state = { q: '', scope: 'active', pay: '', sort: (localStorage.getItem('athar.pkgSort') || 'normal'), month: (localStorage.getItem('athar.pkgMonth') || _curM) };
   let rows = [], students = [], parents = [], teachers = [];
   const box = h('div', { id: 'packages-box' });
@@ -41,7 +44,7 @@ export async function renderPackages(el, { me }) {
     const pay = h('select', { id: 'pkg-pay', 'aria-label': 'حالة الدفع', onchange: e => { state.pay = e.target.value; drawRows(); } },
       opt('', 'كل حالات الدفع', !state.pay), ...Object.keys(PAY_STATE).map(k => opt(k, k, state.pay === k)));
     const month = h('select', { id: 'pkg-month', 'aria-label': 'الشهر', onchange: e => { state.month = e.target.value; try { localStorage.setItem('athar.pkgMonth', state.month); } catch (_) {} drawRows(); } },
-      opt(_curM, 'الشهر الحالي (' + _curM + ')', state.month === _curM), opt(_prevM, 'الشهر السابق (' + _prevM + ')', state.month === _prevM), opt('all', 'كل الشهور', state.month === 'all'));
+      opt(_curM, 'الشهر الحالي (' + mLabel(_curM) + ')', state.month === _curM), opt(_prevM, 'الشهر السابق (' + mLabel(_prevM) + ')', state.month === _prevM), opt('all', 'كل الشهور', state.month === 'all'));
     const sort = h('select', { id: 'pkg-sort', 'aria-label': 'الترتيب', onchange: e => { state.sort = e.target.value; try { localStorage.setItem('athar.pkgSort', state.sort); } catch (_) {} drawRows(); } },
       opt('normal', 'الترتيب العادي', state.sort !== 'teacher'), opt('teacher', 'حسب المعلم (أبجدي)', state.sort === 'teacher'));
     box.replaceChildren(
@@ -83,11 +86,14 @@ export async function renderPackages(el, { me }) {
   function drawRows() {
     const q = norm(state.q);
     const paidOf = r => (r.pay_state === 'مدفوع' || (r.due != null && Number(r.due) <= 0)) ? 1 : 0;
-    const list = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || r.pay_state === state.pay) && (!q || norm(r.full_name).includes(q))
-      && (state.month === 'all' || String(r.month) === state.month))
+    const base = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || r.pay_state === state.pay) && (!q || norm(r.full_name).includes(q)));
+    // كل الشهور = كل الباقات من غير أي حد تاريخي، ومعاها عدد كل شهر
+    const mc = {}; base.forEach(r => { const k = String(r.month || ''); if (k) mc[k] = (mc[k] || 0) + 1; });
+    const monthCounts = Object.keys(mc).sort().map(k => mLabel(k) + ': ' + mc[k]).join(' · ') + ' · الإجمالي ' + base.length;
+    const list = base.filter(r => state.month === 'all' || String(r.month) === state.month)
       .slice().sort((a, b) => paidOf(a) - paidOf(b) || String(a.full_name).localeCompare(String(b.full_name), 'ar'));
     const dueSum = list.reduce((a, r) => a + (r.due > 0 ? Number(r.due) : 0), 0);
-    document.getElementById('pkg-count').textContent = `${list.length} باقة · إجمالي المتبقي على الطلاب ${fmtEGP(dueSum)}`;
+    document.getElementById('pkg-count').textContent = `${list.length} باقة · إجمالي المتبقي على الطلاب ${fmtEGP(dueSum)} · ${monthCounts}`;
     const out = document.getElementById('pkg-table');
     if (!list.length) { out.replaceChildren(h('p', { class: 'muted' }, 'مفيش باقات مطابقة.')); return; }
     const body = [];
