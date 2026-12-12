@@ -11,7 +11,7 @@ const opt = (value, label, selected) => h('option', { value, selected }, label);
 
 export async function renderStudents(el, { me }) {
   const canWrite = can(me, 'students');
-  const state = { q: '', status: 'active', trial: 'all', teacher: '' };
+  const state = { q: '', status: 'active', trial: 'all', teacher: '', sort: (localStorage.getItem('athar.stuSort') || 'normal') };
   let students = [], teachers = [], parents = [];
 
   const listBox = h('div', { id: 'students-list' });
@@ -43,8 +43,10 @@ export async function renderStudents(el, { me }) {
     const teacher = h('select', { id: 'filter-teacher', 'aria-label': 'المعلم', onchange: e => { state.teacher = e.target.value; drawRows(); } },
       opt('', 'كل المعلمين', !state.teacher), ...teachers.map(t => opt(t.id, t.full_name, state.teacher === t.id)));
 
+    const sort = h('select', { id: 'student-sort', 'aria-label': 'الترتيب', onchange: e => { state.sort = e.target.value; try { localStorage.setItem('athar.stuSort', state.sort); } catch (_) {} drawRows(); } },
+      opt('normal', 'الترتيب العادي', state.sort !== 'teacher'), opt('teacher', 'حسب المعلم (أبجدي)', state.sort === 'teacher'));
     listBox.replaceChildren(
-      h('div', { class: 'toolbar' }, search, status, trial, teacher,
+      h('div', { class: 'toolbar' }, search, status, trial, teacher, sort,
         canWrite ? h('button', { class: 'btn primary', id: 'new-student', onclick: () => openForm(null) }, '+ طالب جديد') : null),
       h('div', { class: 'muted small', id: 'students-count', 'aria-live': 'polite' }),
       h('div', { id: 'students-table' }));
@@ -88,10 +90,14 @@ export async function renderStudents(el, { me }) {
     const box = document.getElementById('students-table');
     if (!rows.length) { box.replaceChildren(h('p', { class: 'muted' }, 'مفيش طلاب مطابقين.')); return; }
     const body = [];
-    groupByTeacher(rows).forEach(g => {
-      body.push(h('tr', { class: 'group-row' }, h('td', { colspan: 6 }, `${g.name} · ${g.rows.length} طالب`)));
-      g.rows.forEach(s => body.push(rowFor(s)));
-    });
+    if (state.sort === 'teacher') {
+      groupByTeacher(rows).forEach(g => {
+        body.push(h('tr', { class: 'group-row' }, h('td', { colspan: 6 }, `${g.name} · ${g.rows.length} طالب`)));
+        g.rows.forEach(s => body.push(rowFor(s)));
+      });
+    } else {
+      rows.forEach(s => body.push(rowFor(s)));
+    }
     box.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'cards' },
       h('thead', null, h('tr', null, ['الطالب', 'المعلم', 'ولي الأمر', 'الجدول', 'المدة', ''].map(t => h('th', null, t)))),
       h('tbody', null, body))));
