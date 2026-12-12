@@ -101,8 +101,7 @@ export async function renderPackages(el, { me }) {
     const _card = (label, t, tone) => `<div class="panel" style="padding:10px 14px;border-right:5px solid ${tone}"><b>${label}</b><div class="muted">${t.n} باقة · ${t.paidN} مدفوعة</div><div>المدفوع <b style="color:var(--green)">${fmtEGP(t.paid)}</b> · المتبقي <b style="color:#c0392b">${fmtEGP(t.due)}</b></div></div>`;
     const scopeRows = rows.filter(r => state.month === 'all' || String(r.month) === state.month);
     const totBox = document.getElementById('pkg-totals');
-    if (totBox) totBox.innerHTML = _card('إجمالي المعروض (بعد الفلاتر)', _tot(list), '#1e7e4b')
-      + _card('الإجمالي الكلي — ' + (state.month === 'all' ? 'كل الشهور' : mLabel(state.month)), _tot(scopeRows), '#c9a227');
+    if (totBox) totBox.innerHTML = _card('النطاق: ' + (state.month === 'all' ? 'كل الشهور' : mLabel(state.month)), _tot(scopeRows), '#1e7e4b');
     const out = document.getElementById('pkg-table');
     if (!list.length) { out.replaceChildren(h('p', { class: 'muted' }, 'مفيش باقات مطابقة.')); return; }
     const body = [];
