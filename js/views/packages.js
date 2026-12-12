@@ -13,7 +13,7 @@ const opt = (value, label, selected) => h('option', { value, selected }, label);
 // الباقات والمدفوعات وكشف الحساب. كل الفلوس بالقروش. الدفعات ما بتتعدلش: التصحيح بقيد عكسي.
 export async function renderPackages(el, { me }) {
   const canWrite = MONEY_PAGES.some(p => can(me, p));
-  const state = { q: '', scope: 'active', pay: '' };
+  const state = { q: '', scope: 'active', pay: '', sort: (localStorage.getItem('athar.pkgSort') || 'normal') };
   let rows = [], students = [], parents = [], teachers = [];
   const box = h('div', { id: 'packages-box' });
   el.replaceChildren(h('h1', null, 'الباقات والمدفوعات'), box);
@@ -37,8 +37,10 @@ export async function renderPackages(el, { me }) {
       opt('active', 'الباقات الحالية', state.scope === 'active'), opt('all', 'كل الباقات', state.scope === 'all'));
     const pay = h('select', { id: 'pkg-pay', 'aria-label': 'حالة الدفع', onchange: e => { state.pay = e.target.value; drawRows(); } },
       opt('', 'كل حالات الدفع', !state.pay), ...Object.keys(PAY_STATE).map(k => opt(k, k, state.pay === k)));
+    const sort = h('select', { id: 'pkg-sort', 'aria-label': 'الترتيب', onchange: e => { state.sort = e.target.value; try { localStorage.setItem('athar.pkgSort', state.sort); } catch (_) {} drawRows(); } },
+      opt('normal', 'الترتيب العادي', state.sort !== 'teacher'), opt('teacher', 'حسب المعلم (أبجدي)', state.sort === 'teacher'));
     box.replaceChildren(
-      h('div', { class: 'toolbar simple' }, search, scope, pay, canWrite ? h('button', { class: 'btn primary', id: 'new-package', onclick: openNewPackage }, '+ باقة جديدة') : null),
+      h('div', { class: 'toolbar simple' }, search, scope, pay, sort, canWrite ? h('button', { class: 'btn primary', id: 'new-package', onclick: openNewPackage }, '+ باقة جديدة') : null),
       h('div', { class: 'muted small', id: 'pkg-count', 'aria-live': 'polite' }), h('div', { id: 'pkg-table' }));
     drawRows();
   }
@@ -80,10 +82,14 @@ export async function renderPackages(el, { me }) {
     const out = document.getElementById('pkg-table');
     if (!list.length) { out.replaceChildren(h('p', { class: 'muted' }, 'مفيش باقات مطابقة.')); return; }
     const body = [];
-    groupByTeacher(list).forEach(g => {
-      body.push(h('tr', { class: 'group-row' }, h('td', { colspan: 8 }, `${g.name} · ${g.rows.length} باقة`)));
-      g.rows.forEach(r => body.push(rowFor(r)));
-    });
+    if (state.sort === 'teacher') {
+      groupByTeacher(list).forEach(g => {
+        body.push(h('tr', { class: 'group-row' }, h('td', { colspan: 8 }, `${g.name} · ${g.rows.length} باقة`)));
+        g.rows.forEach(r => body.push(rowFor(r)));
+      });
+    } else {
+      list.forEach(r => body.push(rowFor(r)));
+    }
     out.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'cards', id: 'packages-table' },
       h('thead', null, h('tr', null, ['الطالب', 'الشهر', 'الحصص', 'السعر', 'المدفوع', 'المتبقي عليه', 'الدفع', ''].map(t => h('th', null, t)))),
       h('tbody', null, body))));
