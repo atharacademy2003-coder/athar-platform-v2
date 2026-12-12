@@ -13,7 +13,10 @@ const opt = (value, label, selected) => h('option', { value, selected }, label);
 // الباقات والمدفوعات وكشف الحساب. كل الفلوس بالقروش. الدفعات ما بتتعدلش: التصحيح بقيد عكسي.
 export async function renderPackages(el, { me }) {
   const canWrite = MONEY_PAGES.some(p => can(me, p));
-  const state = { q: '', scope: 'active', pay: '', sort: (localStorage.getItem('athar.pkgSort') || 'normal') };
+  const _curM = cairoToday().slice(0, 7);
+  const _pm = new Date(_curM + '-01T00:00:00'); _pm.setMonth(_pm.getMonth() - 1);
+  const _prevM = _pm.toISOString().slice(0, 7);
+  const state = { q: '', scope: 'active', pay: '', sort: (localStorage.getItem('athar.pkgSort') || 'normal'), month: (localStorage.getItem('athar.pkgMonth') || _curM) };
   let rows = [], students = [], parents = [], teachers = [];
   const box = h('div', { id: 'packages-box' });
   el.replaceChildren(h('h1', null, 'الباقات والمدفوعات'), box);
@@ -37,10 +40,12 @@ export async function renderPackages(el, { me }) {
       opt('active', 'الباقات الحالية', state.scope === 'active'), opt('all', 'كل الباقات', state.scope === 'all'));
     const pay = h('select', { id: 'pkg-pay', 'aria-label': 'حالة الدفع', onchange: e => { state.pay = e.target.value; drawRows(); } },
       opt('', 'كل حالات الدفع', !state.pay), ...Object.keys(PAY_STATE).map(k => opt(k, k, state.pay === k)));
+    const month = h('select', { id: 'pkg-month', 'aria-label': 'الشهر', onchange: e => { state.month = e.target.value; try { localStorage.setItem('athar.pkgMonth', state.month); } catch (_) {} drawRows(); } },
+      opt(_curM, 'الشهر الحالي (' + _curM + ')', state.month === _curM), opt(_prevM, 'الشهر السابق (' + _prevM + ')', state.month === _prevM), opt('all', 'كل الشهور', state.month === 'all'));
     const sort = h('select', { id: 'pkg-sort', 'aria-label': 'الترتيب', onchange: e => { state.sort = e.target.value; try { localStorage.setItem('athar.pkgSort', state.sort); } catch (_) {} drawRows(); } },
       opt('normal', 'الترتيب العادي', state.sort !== 'teacher'), opt('teacher', 'حسب المعلم (أبجدي)', state.sort === 'teacher'));
     box.replaceChildren(
-      h('div', { class: 'toolbar simple' }, search, scope, pay, sort, canWrite ? h('button', { class: 'btn primary', id: 'new-package', onclick: openNewPackage }, '+ باقة جديدة') : null),
+      h('div', { class: 'toolbar simple' }, search, scope, pay, month, sort, canWrite ? h('button', { class: 'btn primary', id: 'new-package', onclick: openNewPackage }, '+ باقة جديدة') : null),
       h('div', { class: 'muted small', id: 'pkg-count', 'aria-live': 'polite' }), h('div', { id: 'pkg-table' }));
     drawRows();
   }
@@ -71,12 +76,16 @@ export async function renderPackages(el, { me }) {
     const order = [...groups.keys()].map(k => ({ k, name: teacherNameOf(k) || 'بدون معلم' }))
       .sort((a, b) => (a.k ? 0 : 1) - (b.k ? 0 : 1) || a.name.localeCompare(b.name, 'ar'));
     return order.map(g => ({ name: g.name, rows: groups.get(g.k).slice().sort((a, b) =>
-      String(a.full_name).localeCompare(String(b.full_name), 'ar') || String(a.month).localeCompare(String(b.month))) }));
+      ((a.pay_state === 'مدفوع' || (a.due != null && Number(a.due) <= 0)) ? 1 : 0) - ((b.pay_state === 'مدفوع' || (b.due != null && Number(b.due) <= 0)) ? 1 : 0)
+      || String(a.full_name).localeCompare(String(b.full_name), 'ar') || String(a.month).localeCompare(String(b.month))) }));
   }
 
   function drawRows() {
     const q = norm(state.q);
-    const list = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || r.pay_state === state.pay) && (!q || norm(r.full_name).includes(q)));
+    const paidOf = r => (r.pay_state === 'مدفوع' || (r.due != null && Number(r.due) <= 0)) ? 1 : 0;
+    const list = rows.filter(r => (state.scope === 'all' || r.active) && (!state.pay || r.pay_state === state.pay) && (!q || norm(r.full_name).includes(q))
+      && (state.month === 'all' || String(r.month) === state.month))
+      .slice().sort((a, b) => paidOf(a) - paidOf(b) || String(a.full_name).localeCompare(String(b.full_name), 'ar'));
     const dueSum = list.reduce((a, r) => a + (r.due > 0 ? Number(r.due) : 0), 0);
     document.getElementById('pkg-count').textContent = `${list.length} باقة · إجمالي المتبقي على الطلاب ${fmtEGP(dueSum)}`;
     const out = document.getElementById('pkg-table');
