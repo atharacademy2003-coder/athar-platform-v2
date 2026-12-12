@@ -8,6 +8,9 @@ const FIELDS = [['covered', 'ما تم في الحصة'], ['q_recitation', 'ال
 const HW = [['homework', 'الواجب (عام)'], ['hw_memorize', 'واجب الحفظ'], ['hw_review', 'واجب المراجعة'], ['hw_tajweed', 'واجب التجويد']];
 
 /** أول يوم في الأسبوع (السبت) لتاريخ 'YYYY-MM-DD'. */
+// كل أعمدة التقرير ما عدا staff_notes (العمود ده مش مسموح قراءته من الجدول)
+const REPORT_COLS = 'id,session_id,attendance,rating,covered,homework,notes,q_recitation,q_review,q_memorized,tajweed,adhkar,hw_memorize,hw_review,hw_tajweed,attachments,submitted_by,submitted_at,shared_at';
+
 export function weekStart(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();   // 0=الأحد … 6=السبت
@@ -51,8 +54,13 @@ export async function renderSessions(el, { me }) {
       reports = [];
       const ids = sessions.map(s => s.id);
       for (let i = 0; i < ids.length; i += 150) {
-        const { data, error } = await sb.from('session_reports').select('*').in('session_id', ids.slice(i, i + 150));
+        const { data, error } = await sb.from('session_reports').select(REPORT_COLS).in('session_id', ids.slice(i, i + 150));
         if (error) throw error; reports.push(...(data || []));
+        if (staff) {   // ملاحظات الإدارة مقفولة على الجدول (011)، بتتقرا من view للإدارة بس
+          const { data: nd, error: ne } = await sb.from('session_staff_notes').select('session_id,staff_notes').in('session_id', ids.slice(i, i + 150));
+          if (ne) throw ne;
+          for (const n of nd || []) { const r = reports.find(x => x.session_id === n.session_id); if (r) r.staff_notes = n.staff_notes; }
+        }
       }
       if (isTeacher) {
         const { data } = await sb.from('teacher_month_pay').select('*').eq('month', cairoMonth()).maybeSingle();
