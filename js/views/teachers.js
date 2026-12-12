@@ -3,11 +3,15 @@ import { h, fullName } from '../util.js';
 import { toast, openModal, field, badge, withBusy } from '../ui.js';
 
 const SCOPES = { both: 'بنين وبنات', boys: 'بنين', girls: 'بنات' };
+// تطبيع عربي للبحث: يشيل التشكيل ويوحّد الألف والتاء المربوطة والياء.
+const norm = s => String(s || '').toLowerCase()
+  .replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىئ]/g, 'ي').replace(/\s+/g, ' ').trim();
 const opt = (value, label, selected) => h('option', { value, selected }, label);
 
 // المعلمون: الصف بيتعمل قبل ما المعلم يسجّل حساب. ربط الحساب بالصف بيتم من شاشة «الحسابات» (للمدير).
 export async function renderTeachers(el, { me }) {
   const canWrite = can(me, 'teachers');
+  const state = { q: '' };
   let teachers = [], accounts = [];
   const box = h('div', { id: 'teachers-list' });
   el.replaceChildren(h('h1', null, 'المعلمون'), box);
@@ -25,13 +29,17 @@ export async function renderTeachers(el, { me }) {
   const account = t => accounts.find(a => a.id === t.profile_id);
 
   function draw() {
+    const q = norm(state.q);
+    const rows = teachers.filter(t => !q || norm(`${t.full_name || ''} ${account(t)?.email || ''}`).includes(q));
     box.replaceChildren(
       h('div', { class: 'toolbar simple' },
-        h('div', { class: 'muted small', id: 'teachers-count' }, `${teachers.length} معلم`),
+        h('input', { type: 'search', id: 'teacher-search', placeholder: 'بحث باسم المعلم', value: state.q, 'aria-label': 'بحث',
+          oninput: e => { state.q = e.target.value; draw(); } }),
+        h('div', { class: 'muted small', id: 'teachers-count' }, `${rows.length} معلم`),
         canWrite ? h('button', { class: 'btn primary', id: 'new-teacher', onclick: () => openForm(null) }, '+ معلم جديد') : null),
-      teachers.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'cards', id: 'teachers-table' },
+      rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'cards', id: 'teachers-table' },
         h('thead', null, h('tr', null, ['المعلم', 'النطاق', 'الحساب', ''].map(t => h('th', null, t)))),
-        h('tbody', null, teachers.map(t => h('tr', { 'data-id': t.id },
+        h('tbody', null, rows.map(t => h('tr', { 'data-id': t.id },
           h('td', { 'data-label': 'المعلم' }, h('strong', { dir: 'auto' }, t.full_name || '—'),
             t.status !== 'active' ? badge('موقوف', 'muted') : null),
           h('td', { 'data-label': 'النطاق' }, SCOPES[t.teaching_scope] || ''),
@@ -39,7 +47,7 @@ export async function renderTeachers(el, { me }) {
             ? h('span', { dir: 'ltr' }, account(t)?.email || 'مربوط')
             : badge('لسه ما سجّلش', 'warn')),
           h('td', { class: 'actions' }, canWrite ? h('button', { class: 'btn small', 'data-act': 'edit', onclick: () => openForm(t) }, 'تعديل') : null))))))
-        : h('p', { class: 'muted' }, 'مفيش معلمين لسه.'));
+        : h('p', { class: 'muted' }, teachers.length ? 'مفيش معلمين مطابقين.' : 'مفيش معلمين لسه.'));
   }
 
   function openForm(t) {
