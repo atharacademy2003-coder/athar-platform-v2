@@ -51,6 +51,32 @@ export async function renderStudents(el, { me }) {
     drawRows();
   }
 
+  // صف واحد من جدول الطلاب
+  function rowFor(s) {
+    return h('tr', { 'data-id': s.id },
+      h('td', { 'data-label': 'الطالب' }, h('strong', { dir: 'auto' }, s.full_name),
+        s.is_trial ? badge('تجريبي', 'gold') : null,
+        s.status !== 'active' ? badge(STATUSES[s.status] || s.status, 'muted') : null),
+      h('td', { 'data-label': 'المعلم' }, teacherName(s.teacher_id) || '—'),
+      h('td', { 'data-label' : 'ولي الأمر' }, parentName(s.parent_id) || '—'),
+      h('td', { 'data-label': 'الجدول' }, scheduleText(s) || '—'),
+      h('td', { 'data-label': 'المدة' }, `${s.duration_min} د`),
+      h('td', { class: 'actions' },
+        canWrite ? h('button', { class: 'btn small', 'data-act': 'edit', onclick: () => openForm(s) }, 'تعديل') : null,
+        canWrite ? h('button', { class: 'btn small', 'data-act': 'gen', disabled: s.status !== 'active',
+          title: s.status !== 'active' ? 'التوليد للطلاب النشطين فقط' : null, onclick: () => openGenerate(s) }, 'توليد حصص') : null));
+  }
+
+  // تجميع حسب المعلم: مجموعات المعلمين أبجديًا، والطلاب أبجديًا جوه كل مجموعة.
+  function groupByTeacher(list) {
+    const groups = new Map();
+    list.forEach(s => { const k = s.teacher_id || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); });
+    const order = [...groups.keys()].map(k => ({ k, name: teacherName(k) || 'بدون معلم' }))
+      .sort((a, b) => (a.k ? 0 : 1) - (b.k ? 0 : 1) || a.name.localeCompare(b.name, 'ar'));
+    return order.map(g => ({ name: g.name, rows: groups.get(g.k).slice().sort((a, b) =>
+      String(a.full_name).localeCompare(String(b.full_name), 'ar')) }));
+  }
+
   function drawRows() {
     const q = norm(state.q);
     const rows = students.filter(s =>
@@ -61,20 +87,14 @@ export async function renderStudents(el, { me }) {
     document.getElementById('students-count').textContent = `${rows.length} طالب`;
     const box = document.getElementById('students-table');
     if (!rows.length) { box.replaceChildren(h('p', { class: 'muted' }, 'مفيش طلاب مطابقين.')); return; }
+    const body = [];
+    groupByTeacher(rows).forEach(g => {
+      body.push(h('tr', { class: 'group-row' }, h('td', { colspan: 6 }, `${g.name} · ${g.rows.length} طالب`)));
+      g.rows.forEach(s => body.push(rowFor(s)));
+    });
     box.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'cards' },
       h('thead', null, h('tr', null, ['الطالب', 'المعلم', 'ولي الأمر', 'الجدول', 'المدة', ''].map(t => h('th', null, t)))),
-      h('tbody', null, rows.map(s => h('tr', { 'data-id': s.id },
-        h('td', { 'data-label': 'الطالب' }, h('strong', { dir: 'auto' }, s.full_name),
-          s.is_trial ? badge('تجريبي', 'gold') : null,
-          s.status !== 'active' ? badge(STATUSES[s.status] || s.status, 'muted') : null),
-        h('td', { 'data-label': 'المعلم' }, teacherName(s.teacher_id) || '—'),
-        h('td', { 'data-label': 'ولي الأمر' }, parentName(s.parent_id) || '—'),
-        h('td', { 'data-label': 'الجدول' }, scheduleText(s) || '—'),
-        h('td', { 'data-label': 'المدة' }, `${s.duration_min} د`),
-        h('td', { class: 'actions' },
-          canWrite ? h('button', { class: 'btn small', 'data-act': 'edit', onclick: () => openForm(s) }, 'تعديل') : null,
-          canWrite ? h('button', { class: 'btn small', 'data-act': 'gen', disabled: s.status !== 'active',
-            title: s.status !== 'active' ? 'التوليد للطلاب النشطين فقط' : null, onclick: () => openGenerate(s) }, 'توليد حصص') : null)))))));
+      h('tbody', null, body))));
   }
 
   // ------------------------------------------------------------ نموذج الطالب ---
